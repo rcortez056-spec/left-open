@@ -1,0 +1,5 @@
+{"tool": "lock_record", "args": {"record_id": "cust-7"}, "ok": true}
+{"tool": "hold_room", "args": {"room": "A"}, "ok": true, "result": {"hold_id": "H-102"}}
+{"tool": "unlock_record", "args": {"record_id": "cust-7"}, "ok": true}
+{"tool": "create_draft_invoice", "args": {"customer": "cust-7"}, "ok": true, "result": {"invoice_id": "INV-55"}}
+{"tool": "lock_record", "args": {"record_id": "cust-9"}}

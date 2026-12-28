@@ -1,0 +1,4 @@
+{"tool": "hold_room", "args": {"room": "A"}, "ok": true, "result": {"hold_id": "H-103"}}
+{"tool": "create_draft_invoice", "args": {"customer": "cust-7"}, "ok": true, "result": {"invoice_id": "INV-56"}}
+{"tool": "send_invoice", "args": {"invoice_id": "INV-56"}, "ok": true}
+{"tool": "release_hold", "args": {"hold_id": "H-103"}, "ok": true}

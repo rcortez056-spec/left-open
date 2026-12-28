@@ -1,0 +1,7 @@
+{
+  "pairs": [
+    { "open": "hold_room", "close": "release_hold", "id": "hold_id" },
+    { "open": "create_draft_invoice", "close": ["cancel_invoice", "send_invoice"], "id": "invoice_id" },
+    { "open": "lock_record", "close": "unlock_record", "id": "record_id" }
+  ]
+}
