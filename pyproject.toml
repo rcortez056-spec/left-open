@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "left-open"
+version = "0.1.0"
+description = "Find what an AI agent run opened and never closed."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Ramon Cortez" }]
+
+[project.scripts]
+left-open = "left_open.cli:main"
+
+[tool.setuptools]
+packages = ["left_open"]
