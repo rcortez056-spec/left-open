@@ -6,6 +6,8 @@ An agent holds a room, drafts an invoice, locks a record, then crashes. What is 
 
 left-open reads the run log and lists everything that was opened and never closed, newest first, which is the order to clean it up in. Python 3.10+, standard library only. It reads files and runs nothing.
 
+**[Go ahead, crash my agent](https://rcortez056-spec.github.io/left-open/)**: a live demo where you pull the plug mid-task and watch what is left open. It runs the same Python in your browser.
+
 ## Try it
 
 ```

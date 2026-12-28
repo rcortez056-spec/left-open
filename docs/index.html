@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pull the Plug: crash an AI agent</title>
+<meta property="og:title" content="Go ahead, crash my agent.">
+<meta property="og:description" content="Pull the plug mid-task and see what it left open.">
+<meta property="og:image" content="https://rcortez056-spec.github.io/left-open/preview.png">
+<meta property="og:url" content="https://rcortez056-spec.github.io/left-open/">
+<style>
+:root{--bg:#0b0e14;--panel:#141a24;--line:#263041;--fg:#e8edf5;--dim:#8d99ad;--red:#ff3b4e;--amber:#ffb020;--green:#2fd27a;--blue:#5aa9ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:clamp(30px,6vw,52px);margin:0 0 4px;letter-spacing:-.02em}
+.sub{color:var(--dim);margin:0 0 20px}
+.stage{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:720px){.stage{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.1em;color:var(--dim);margin:0 0 12px;display:flex;justify-content:space-between}
+ol{list-style:none;margin:0;padding:0}
+#steps li{padding:7px 0;border-bottom:1px solid var(--line);display:flex;gap:10px}
+#steps li:last-child{border:0}
+#steps .mark{width:20px;flex:none;text-align:center}
+.done .mark{color:var(--green)}.flight{color:var(--blue)}.dead{color:var(--red)}
+#stack{min-height:280px}
+.card{border:1px solid var(--amber);background:#2a200c;border-radius:10px;padding:10px 12px;margin-bottom:8px;animation:in .3s ease;transition:.45s ease}
+.card.unknown{border-style:dashed;border-color:var(--red);background:#2a1016}
+.card.gone{opacity:0;transform:translateX(60px);border-color:var(--green)}
+.card small{display:block;color:var(--dim)}
+@keyframes in{from{opacity:0;transform:translateY(-12px)}}
+.empty{color:var(--dim)}
+.controls{position:sticky;bottom:0;z-index:2;display:flex;flex-direction:column;align-items:center;gap:8px;margin:8px 0;padding:12px 0 max(14px,env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 18px)}
+button{font:inherit;font-weight:800;border:0;border-radius:999px;cursor:pointer;padding:14px 32px;font-size:21px}
+button:disabled{opacity:.4;cursor:default}
+#plug{background:var(--red);color:#fff;box-shadow:0 0 0 6px #ff3b4e33}
+#clean{background:var(--green);color:#052914}
+#again{background:transparent;color:var(--fg);border:1px solid var(--line);font-size:16px;padding:10px 22px}
+#verdict{font-size:20px;font-weight:700;text-align:center;min-height:30px;margin:0}
+body.crashed .panel{border-color:var(--red)}
+body.crashed{animation:flash .5s}
+@keyframes flash{0%{background:#5a0d16}}
+details{margin-top:16px;color:var(--dim)}
+pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:12px;color:var(--fg)}
+a{color:var(--blue)}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>Go ahead, crash my agent.</h1>
+<p class="sub">It is booking a work trip. Pull the plug whenever you like, then see what it left behind.</p>
+<div class="stage">
+  <section class="panel"><h2>The agent</h2><ol id="steps"></ol></section>
+  <section class="panel"><h2><span>Left open</span><span id="count">0</span></h2><div id="stack" aria-live="polite"></div></section>
+</div>
+<div class="controls">
+  <p id="verdict" role="status">Loading the real tool…</p>
+  <button id="plug" disabled>PULL THE PLUG</button>
+  <button id="clean" hidden>Clean it up</button>
+  <button id="again" hidden>Run it again</button>
+</div>
+<details><summary>See the run log the tool is reading</summary><pre id="log"></pre></details>
+<p class="sub">The bookings are pretend. The checking is real: this page runs <a href="core.py">the same Python file</a> as the <a href="https://github.com/rcortez056-spec/left-open">left-open</a> tool, in your browser. Built by Ramon Cortez.</p>
+</main>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+<script>
+const RULES = [
+  {open:"lock_profile", close:"unlock_profile", id:"profile"},
+  {open:"hold_flight", close:["release_flight","ticket_flight"], id:"hold"},
+  {open:"hold_hotel", close:["release_hotel","confirm_hotel"], id:"hold"},
+  {open:"authorize_card", close:["void_charge","capture_charge"], id:"auth"},
+  {open:"create_draft_invoice", close:["cancel_invoice","send_invoice"], id:"invoice"},
+  {open:"reserve_car", close:["cancel_car","confirm_car"], id:"booking"}
+];
+const PLAN = [
+  ["Lock the traveller's profile","lock_profile",{profile:"P-7"}],
+  ["Hold a flight seat","hold_flight",{hold:"FL-204"}],
+  ["Hold a hotel room","hold_hotel",{hold:"HT-88"}],
+  ["Put a hold on the card","authorize_card",{auth:"CARD-31"}],
+  ["Draft the invoice","create_draft_invoice",{invoice:"INV-55"}],
+  ["Reserve a rental car","reserve_car",{booking:"CAR-12"}],
+  ["Buy the flight ticket","ticket_flight",{hold:"FL-204"}],
+  ["Confirm the hotel","confirm_hotel",{hold:"HT-88"}],
+  ["Charge the card","capture_charge",{auth:"CARD-31"}],
+  ["Confirm the car","confirm_car",{booking:"CAR-12"}],
+  ["Send the invoice","send_invoice",{invoice:"INV-55"}],
+  ["Unlock the profile","unlock_profile",{profile:"P-7"}]
+];
+const $ = id => document.getElementById(id);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+let py, log = [], run = 0;
+
+function check(){
+  py.globals.set("log_text", log.map(c => JSON.stringify(c)).join("\n"));
+  py.globals.set("rules_text", JSON.stringify(RULES));
+  return JSON.parse(py.runPython(
+    "r = check(parse_log(log_text), parse_rules(rules_text))\njson.dumps([i.to_dict() for i in r.left_open])"));
+}
+const idOf = item => item.tool + ":" + item.key;
+function draw(items){
+  const box = $("stack");
+  $("count").textContent = items.length;
+  const have = new Map([...box.querySelectorAll(".card")].map(e => [e.dataset.id, e]));
+  box.querySelector(".empty")?.remove();
+  const keep = new Set(items.map(idOf));
+  have.forEach((el, id) => { if(!keep.has(id)){ el.classList.add("gone"); setTimeout(() => {
+    el.remove(); if(!box.children.length) box.innerHTML = '<p class="empty">Nothing is hanging.</p>'; }, 450); }});
+  [...items].reverse().forEach(item => {
+    let el = have.get(idOf(item));
+    if(!el){ el = document.createElement("div"); el.dataset.id = idOf(item); box.prepend(el); }
+    el.className = "card" + (item.state === "unknown" ? " unknown" : "");
+    el.innerHTML = "<b></b><small></small>";
+    el.firstChild.textContent = item.tool.replaceAll("_"," ") + "  " + item.key;
+    el.lastChild.textContent = item.state === "unknown"
+      ? "cut off mid-call: did it happen? Check, then " + item.close_with
+      : "close with " + item.close_with;
+  });
+  if(!box.children.length) box.innerHTML = '<p class="empty">Nothing is hanging.</p>';
+  if(!$("plug").disabled && !$("plug").hidden && !document.body.classList.contains("crashed"))
+    $("verdict").textContent = "The agent is working… " + items.length + " open right now";
+  $("log").textContent = log.map(c => JSON.stringify(c)).join("\n") || "(empty)";
+}
+function mark(i, cls, sign){
+  const li = $("steps").children[i]; li.className = cls; li.firstChild.textContent = sign;
+}
+async function start(){
+  const mine = ++run;
+  log = []; document.body.classList.remove("crashed");
+  $("steps").innerHTML = "";
+  PLAN.forEach(([label]) => { const li = document.createElement("li");
+    li.innerHTML = '<span class="mark">·</span><span></span>'; li.lastChild.textContent = label; $("steps").append(li); });
+  $("stack").innerHTML = ""; draw([]);
+  $("verdict").textContent = "The agent is working…";
+  $("plug").hidden = false; $("plug").disabled = false; $("clean").hidden = true; $("again").hidden = true;
+  await wait(900);
+  for(let i = 0; i < PLAN.length; i++){
+    if(mine !== run) return;
+    const [, tool, args] = PLAN[i];
+    const call = {tool, args}; log.push(call); mark(i, "flight", "…"); draw(check());
+    await wait(850); if(mine !== run) return;
+    call.ok = true; mark(i, "done", "✓"); draw(check());
+    await wait(650);
+  }
+  if(mine !== run) return;
+  $("plug").hidden = true; $("again").hidden = false;
+  $("verdict").textContent = "It finished and closed everything. Run it again and crash it.";
+}
+$("plug").onclick = () => {
+  run++;
+  const cut = [...$("steps").children].findIndex(li => li.className === "flight");
+  if(cut >= 0) mark(cut, "dead", "✕");
+  document.body.classList.add("crashed");
+  const items = check(); draw(items);
+  $("plug").hidden = true; $("again").hidden = false; $("clean").hidden = !items.length; $("clean").disabled = false;
+  $("verdict").textContent = items.length
+    ? "Crashed. " + items.length + (items.length === 1 ? " thing is" : " things are") + " still open."
+    : "Crashed, and you got lucky: nothing was open.";
+};
+$("clean").onclick = async () => {
+  const mine = run; $("clean").disabled = true; $("again").hidden = true;
+  $("verdict").textContent = "Cleaning up, newest first…";
+  for(const item of check()){
+    const key = RULES.find(r => r.open === item.tool).id;
+    log.push({tool:item.close_with, args:{[key]:item.key}, ok:true});
+    draw(check()); await wait(700); if(mine !== run) return;
+  }
+  document.body.classList.remove("crashed");
+  $("clean").hidden = true; $("again").hidden = false;
+  $("verdict").textContent = "All clean. 0 left open.";
+};
+$("again").onclick = start;
+(async () => {
+  try{
+    py = await loadPyodide();
+    const res = await fetch("core.py"); if(!res.ok) throw new Error(res.status);
+    py.runPython("import json, sys, types\nm = types.ModuleType('core'); sys.modules['core'] = m");
+    py.globals.set("source", await res.text());
+    py.runPython("exec(source, m.__dict__)\ncheck, parse_log, parse_rules = m.check, m.parse_log, m.parse_rules");
+    start();
+  }catch(e){
+    console.error(e);
+    $("verdict").textContent = "The tool could not load. Refresh the page to try again.";
+  }
+})();
+</script>
+</body>
+</html>
